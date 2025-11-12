@@ -1,0 +1,5 @@
+.bash_history
+/.bashrc
+.prettierrc
+.vscode/
+ros_workspace/
