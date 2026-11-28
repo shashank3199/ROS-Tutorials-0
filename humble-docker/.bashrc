@@ -33,5 +33,8 @@ alias topic='ros2 topic'
 alias node='ros2 node'
 alias param='ros2 param'
 
-# CD to the workspace
-cd /home/${USER}/ros_workspace
+# rosdep's cache lives in $HOME (the mounted repo root), so it persists after one update
+[ -d ~/.ros/rosdep/sources.cache ] || echo "Tip: run 'rosdep update' once to enable rosdep."
+
+# CD to the workspace (created if missing)
+mkdir -p ~/ros_workspace/src && cd ~/ros_workspace
