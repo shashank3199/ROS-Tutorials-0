@@ -1,0 +1,32 @@
+# Base service. Variables come from .env (written by docker_build.sh) and from
+# docker_run.sh (XAUTH). GPU settings live in compose.nvidia.yaml and are only
+# merged in when .env's COMPOSE_FILE lists it.
+name: ros2-humble
+
+services:
+  ros2:
+    image: ros2-humble:latest
+    build:
+      context: .
+      args:
+        HOST_USER: ${HOST_USER}
+        HOST_UID: ${HOST_UID}
+        HOST_GID: ${HOST_GID}
+    user: "${HOST_UID}:${HOST_GID}"
+    working_dir: /home/${HOST_USER}
+    stdin_open: true
+    tty: true
+    network_mode: host   # ROS 2 discovery works with host nodes
+    ipc: host            # DDS shared-memory transport between host and containers
+    privileged: true     # full device access (cameras, serial, USB)
+    environment:
+      DISPLAY: ${DISPLAY:-}
+      XAUTHORITY: ${XAUTH:-/tmp/.docker.xauth_humble}
+      QT_X11_NO_MITSHM: "1"
+    volumes:
+      - ..:/home/${HOST_USER}                                # repo root becomes $HOME
+      - ../.bash_history:/home/${HOST_USER}/.bash_history
+      - ./.bashrc:/home/${HOST_USER}/.bashrc
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTH:-/tmp/.docker.xauth_humble}:${XAUTH:-/tmp/.docker.xauth_humble}
+      - /dev:/dev                                            # devices plugged in after start
