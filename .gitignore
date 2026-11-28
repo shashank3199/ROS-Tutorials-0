@@ -3,3 +3,18 @@
 .prettierrc
 .vscode/
 ros_workspace/
+# Machine-specific compose settings written by docker_build.sh
+*-docker/.env
+
+# The repo root is the container's $HOME; ignore tool caches created there
+.ros/
+.cache/
+.config/
+.local/
+.colcon/
+.rviz2/
+.gazebo/
+.gz/
+.ignition/
+.python_history
+.sudo_as_admin_successful
