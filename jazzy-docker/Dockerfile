@@ -1,71 +1,52 @@
 FROM osrf/ros:jazzy-desktop-full
 
-# Set ARG for the username from the host system
+# Host identity (passed by docker_build.sh via .env) so files created in the
+# container are owned by you on the host.
 ARG HOST_USER
+ARG HOST_UID=1000
+ARG HOST_GID=1000
 
-# Set environment variables
-ENV DEBIAN_FRONTEND=noninteractive
-ENV TZ=UTC
-ENV USER=${HOST_USER}
+ENV DEBIAN_FRONTEND=noninteractive \
+    TZ=UTC \
+    USER=${HOST_USER}
 
-# Clean any pre-existing ubuntu user (added by base image)
-RUN if id ubuntu &>/dev/null; then \
-        deluser --remove-home ubuntu; \
-    fi
+# Lets docker_build.sh prune only this distro's old images
+LABEL ros2.distro=jazzy
 
-# Install dependencies and tools
+# Base tools (ros-dev-tools already ships colcon, rosdep and vcstool)
 RUN apt-get update && apt-get install -y \
     git wget curl python3-pip software-properties-common \
     nano less xterm ros-dev-tools sudo \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python packages
-RUN python3 -m pip install --no-cache-dir --break-system-packages \
-    setuptools colcon-common-extensions
-
-# Add Gazebo repository
-RUN wget https://packages.osrfoundation.org/gazebo.gpg -O /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg && \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] \
-    http://packages.osrfoundation.org/gazebo/ubuntu-stable $(lsb_release -cs) main" \
-    > /etc/apt/sources.list.d/gazebo-stable.list
-
-# Install ROS2 packages
+# Extra ROS 2 packages on top of desktop-full. The control/moveit/nav2 globs
+# are expanded with apt-cache so *-dbgsym debug-symbol packages (large, not
+# needed for development) can be dropped.
 RUN apt-get update && apt-get install -y \
-    ros-jazzy-desktop \
-    ros-jazzy-control* \
-    ros-jazzy-ros2-control* \
-    ros-jazzy-moveit* \
-    ros-jazzy-ros-gz* \
+    $(apt-cache search --names-only '^ros-jazzy-(control|ros2-control|moveit|nav2-)' | cut -d' ' -f1 \
+      | grep -vE -- '-dbgsym$') \
     ros-jazzy-joint-state-publisher-gui \
     ros-jazzy-kinematics-interface-kdl \
     ros-jazzy-rqt-joint-trajectory-controller \
-    ros-jazzy-ur-description \
-    ros-jazzy-aruco-ros \
-    ros-jazzy-ur-moveit-config \
-    ros-jazzy-ur-robot-driver \
-    ros-jazzy-clearpath* \
-    ros-jazzy-nav2-* \
-    ros-jazzy-realsense2-* \
-    ros-jazzy-librealsense2-* \
     && rm -rf /var/lib/apt/lists/*
 
-RUN rosdep update
+# Create the user with the host's UID/GID. Any existing user holding that UID
+# or name (e.g. "ubuntu" in 24.04+ base images) is removed first; an existing
+# group with the GID is reused.
+RUN for u in "$(getent passwd ${HOST_UID} | cut -d: -f1)" "$(getent passwd ${HOST_USER} | cut -d: -f1)"; do \
+        if [ -n "$u" ]; then userdel -r "$u" 2>/dev/null || userdel "$u"; fi; \
+    done && \
+    (getent group ${HOST_GID} >/dev/null || groupadd -g ${HOST_GID} ${HOST_USER}) && \
+    useradd -m -s /bin/bash -u ${HOST_UID} -g ${HOST_GID} ${HOST_USER} && \
+    for g in sudo video dialout plugdev; do getent group $g >/dev/null && usermod -aG $g ${HOST_USER}; done; \
+    echo "${HOST_USER} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/${HOST_USER} && \
+    chmod 0440 /etc/sudoers.d/${HOST_USER}
 
-# Create and configure the non-root user
-RUN useradd -m -s /bin/bash ${USER} && \
-    echo "${USER} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/${USER} && \
-    chown -R ${USER}:${USER} /home/${USER}
+COPY --chmod=755 ./entrypoint.sh /entrypoint.sh
+COPY --chown=${HOST_UID}:${HOST_GID} ./.bashrc /home/${HOST_USER}/.bashrc
 
-# Set up the user's environment
-COPY ./.bashrc /home/${USER}/.bashrc
-RUN chown ${USER}:${USER} /home/${USER}/.bashrc
+USER ${HOST_USER}
+WORKDIR /home/${HOST_USER}
 
-# Switch to the new user and set working directory
-USER ${USER}
-WORKDIR /home/${USER}
-
-# Entrypoint setup
-COPY ./entrypoint.sh /entrypoint.sh
-RUN sudo chmod 755 /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["bash"]
