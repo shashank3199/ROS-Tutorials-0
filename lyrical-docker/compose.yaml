@@ -1,0 +1,37 @@
+# Base service. Variables come from .env (written by docker_build.sh) and from
+# docker_run.sh (XAUTH). GPU settings live in compose.nvidia.yaml and are only
+# merged in when .env's COMPOSE_FILE lists it.
+name: ros2-lyrical
+
+services:
+  ros2:
+    image: ros2-lyrical:latest
+    build:
+      context: .
+      args:
+        HOST_USER: ${HOST_USER}
+        HOST_UID: ${HOST_UID}
+        HOST_GID: ${HOST_GID}
+    user: "${HOST_UID}:${HOST_GID}"
+    working_dir: /home/${HOST_USER}
+    stdin_open: true
+    tty: true
+    network_mode: host   # ROS 2 discovery works with host nodes
+    ipc: host            # DDS shared-memory transport between host and containers
+    privileged: true     # full device access (cameras, serial, USB)
+    environment:
+      DISPLAY: ${DISPLAY:-}
+      XAUTHORITY: ${XAUTH:-/tmp/.docker.xauth_lyrical}
+      QT_X11_NO_MITSHM: "1"
+      # TEMPORARY WORKAROUND - remove once upstream ships the fix (see README "Known Issues").
+      # Qt6 turns on HiDPI scaling, and on scaled displays rviz2 sizes its Ogre surface in
+      # logical pixels -> 3D view flickers in the top-left corner. ros2/rviz#1052, fix PR #1870.
+      # Test a fix with: QT_ENABLE_HIGHDPI_SCALING=1 ./docker_run.sh
+      QT_ENABLE_HIGHDPI_SCALING: ${QT_ENABLE_HIGHDPI_SCALING:-0}
+    volumes:
+      - ..:/home/${HOST_USER}                                # repo root becomes $HOME
+      - ../.bash_history:/home/${HOST_USER}/.bash_history
+      - ./.bashrc:/home/${HOST_USER}/.bashrc
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTH:-/tmp/.docker.xauth_lyrical}:${XAUTH:-/tmp/.docker.xauth_lyrical}
+      - /dev:/dev                                            # devices plugged in after start
